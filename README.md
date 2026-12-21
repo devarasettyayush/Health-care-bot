@@ -114,6 +114,8 @@ Set a unique `DJANGO_SECRET_KEY` environment variable before deploying. The fall
 
 The SQLite database is intended for local development. Do not commit real user conversations or personal/medical information.
 
+**Authentication and chat privacy are not implemented.** The current endpoint accepts a client-supplied chat owner value, and the project does not enforce per-user access control. Do not deploy this version with real users or sensitive information. Before deployment, replace the client-supplied owner with an authenticated server-side user identity, enforce ownership checks on every chat read/write, and add appropriate privacy and retention controls.
+
 ## Current limitations
 
 - The chatbot uses intent matching against a predefined dataset; it does not understand or verify medical facts.
