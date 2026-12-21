@@ -107,8 +107,9 @@ The SQLite database is intended for local development. Do not commit real user c
 ## Current limitations
 
 - The chatbot uses intent matching against a predefined dataset; it does not understand or verify medical facts.
+- Some entries in `Intent.json` contain medicine names and health suggestions. These are unverified sample text from the dataset, not safe medication guidance or clinically reviewed recommendations. Do not use the bot to choose medicines, diagnose symptoms, or make treatment decisions.
 - Response quality depends on the examples and responses in `Intent.json`.
-- The project has not been presented as clinically validated or production-ready.
+- The project has not been clinically validated or reviewed by medical professionals, and is not production-ready. Keep it as a software-learning demonstration unless its content, privacy controls and safety are independently reviewed.
 
 ## Author
 
