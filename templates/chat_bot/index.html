@@ -29,8 +29,7 @@
 							<button type="button" style="width: 100%" id="submit_data" name="submit_data"  onclick="data_submit();" class="btn btn-danger">Continue</button>
 						</form>
 					</div>
-					<form id="addUser" action="">
-					<div id="chat_area" class="main-content" style="display:block;">
+										<div id="chat_area" class="main-content" style="display:block;">
 
 
 							<div style="width:100%;"><!-- message -->
@@ -63,7 +62,8 @@
 				<div class="card-footer">
 
 												<div class="inputContainter main-content" style="bottom:0%; display:block;">
-													<form id="addUser" action="">
+													<form id="addUser" action="" method="post">
+                                                {% csrf_token %}
 														<div>
 																<input class="inputMessage" placeholder="Type here…" type="text" value="" name="message" autocapitalize="words">
 
@@ -84,69 +84,66 @@
 {% endblock %}
 {% block javascript %}
 <script>
-// Create Django Ajax Call
-$("form#addUser").submit(function() {
-    var chat_msgInput = $('input[name="message"]').val().trim();
+(function () {
+    const form = document.querySelector("#addUser");
+    const messageInput = form.querySelector('input[name="message"]');
+    const chatArea = document.querySelector("#chat_area");
+    const sendButton = form.querySelector("#send-button");
 
-    var login_userInput = $('input[name="chat_owner"]').val().trim();
+    function appendMessage(text, sender) {
+        const row = document.createElement("div");
+        row.className = sender === "user"
+            ? "d-flex justify-content-end mb-4"
+            : "d-flex justify-content-start mb-4";
 
+        const bubble = document.createElement("div");
+        bubble.className = sender === "user" ? "msg_cotainer_send" : "msg_cotainer";
+        bubble.style.maxWidth = "80%";
+        bubble.textContent = text;
 
-    if (chat_msgInput && login_userInput) {
-        // Create Ajax Call
-        $.ajax({
-            url: '{% url "send_c" %}',
-            data: {
-                'chat_msg': chat_msgInput,
-                'login_user': login_userInput
-
-            },
-            dataType: 'json',
-            success: function (data) {
-
-                if (data.chat_data) {
-                  appendToUsrTable(data.chat_data);
-                }
-            }
-        });
-      } else {
-        alert("All fields must have a valid value.");
+        row.appendChild(bubble);
+        chatArea.appendChild(row);
+        chatArea.scrollTop = chatArea.scrollHeight;
     }
-    $('form#addUser').trigger("reset");
-    return false;
-});
-function appendToUsrTable(chat_data) {
 
-  $("#chat_area >").append(`
+    form.addEventListener("submit", async function (event) {
+        event.preventDefault();
+        const message = messageInput.value.trim();
+        const owner = form.querySelector('input[name="chat_owner"]').value.trim();
 
-  <div class="d-flex justify-content-end mb-4" >
-    <div class="msg_cotainer_send" style="max-width:80%;min-width:10%;">
-    ${chat_data.chat_msg}
-      <span class="msg_time_send"id='date-time'></span>
-    </div>
-    <div class="img_cont_msg">
-      <img src="{% static 'img/user.png' %}" class="rounded-circle user_img_msg">
-    </div>
-  </div>
-`);
+        if (!message) {
+            messageInput.focus();
+            return;
+        }
 
-          $("#chat_area > ").append(`
-        <div class="d-flex justify-content-start mb-4" >
-            <div class="img_cont_msg">
-              <img src="{% static 'img/logo.png' %}" alt="Avatar" class="rounded-circle user_img_msg">
-            </div>
-            <div class="msg_cotainer">
-            ${chat_data.bot_reply1}
+        sendButton.disabled = true;
+        try {
+            const response = await fetch('{% url "send_c" %}', {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/x-www-form-urlencoded;charset=UTF-8",
+                    "X-CSRFToken": form.querySelector('[name="csrfmiddlewaretoken"]').value
+                },
+                body: new URLSearchParams({
+                    chat_msg: message,
+                    login_user: owner
+                })
+            });
+            const data = await response.json();
+            if (!response.ok) {
+                throw new Error(data.error || "Unable to send your message.");
+            }
 
-              <span class="msg_time"><?php echo date("h:i A"); ?></span>
-            </div>
-          </div>
-    `);
-
-
-
-}
+            appendMessage(data.chat_data.chat_msg, "user");
+            appendMessage(data.chat_data.bot_reply1, "bot");
+            messageInput.value = "";
+        } catch (error) {
+            window.alert(error.message);
+        } finally {
+            sendButton.disabled = false;
+            messageInput.focus();
+        }
+    });
+})();
 </script>
-
-
 {% endblock javascript %}
-
