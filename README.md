@@ -1,5 +1,7 @@
 # MedBot — Healthcare Chatbot
 
+[![Django checks](https://github.com/devarasettyayush/Health-care-bot/actions/workflows/django-checks.yml/badge.svg?branch=portfolio-cleanup)](https://github.com/devarasettyayush/Health-care-bot/actions/workflows/django-checks.yml)
+
 A Django-based healthcare information chatbot that uses a small neural-network intent classifier to match user messages with predefined responses.
 
 > **Important:** This is an educational project, not a medical device. Its responses are not a diagnosis or treatment recommendation. For medical concerns, consult a qualified healthcare professional. For emergencies, contact local emergency services.
