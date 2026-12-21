@@ -1,125 +1,91 @@
-import nltk
-from nltk.tokenize import word_tokenize 
-from nltk.corpus import stopwords
-from Sastrawi.Stemmer.StemmerFactory import StemmerFactory
-import random
-import numpy as np
-import pickle
+"""Train the intent-classification model from Intent.json."""
+
 import json
-import string 
+import pickle
+import random
 import re
-from tensorflow.keras.optimizers import SGD
+import string
+from pathlib import Path
+
+import nltk
+import numpy as np
+from nltk.corpus import stopwords
+from nltk.tokenize import word_tokenize
+from Sastrawi.Stemmer.StemmerFactory import StemmerFactory
 from tensorflow.keras.layers import Dense, Dropout
-from tensorflow.keras.models import load_model
 from tensorflow.keras.models import Sequential
 
-# Init file
-words = []
-classes = []
-documents = []
+BASE_DIR = Path(__file__).resolve().parent
+INTENTS_PATH = BASE_DIR / "Intent.json"
+STOP_WORDS = set(stopwords.words("english"))
+STEMMER = StemmerFactory().create_stemmer()
 
-data_file = open("intent.json",encoding='utf8')
-intents = json.load(data_file)
 
-# init stop words
-list_stopwords = set(stopwords.words('english'))
+def preprocess_sentence(sentence):
+    """Apply the same normalization used during inference."""
+    normalized = sentence.lower().translate(
+        str.maketrans("", "", string.punctuation)
+    )
+    tokens = word_tokenize(re.sub(r"\s+", " ", normalized).strip())
+    return [STEMMER.stem(token) for token in tokens if token not in STOP_WORDS]
 
-# init stem
-factory = StemmerFactory()
-stemmer = factory.create_stemmer()
 
-# words
-for intent in intents["intents"]:
-    for pattern in intent["text"]:
+def main():
+    with INTENTS_PATH.open(encoding="utf-8") as file:
+        intents = json.load(file)
 
-        # lowercase pattern
-        pattern = pattern.lower()
+    documents = []
+    classes = set()
+    vocabulary = set()
 
-        # remove punctuation
-        pattern = pattern.translate(str.maketrans("","",string.punctuation))
-        
-        #remove whitespace leading & trailing
-        pattern = pattern.strip()
-        
-        #remove multiple whitespace into single whitespace
-        pattern = re.sub('\s+',' ',pattern)
-        
-        # take each word and tokenize it
-        tokens = word_tokenize(pattern)
-        words.extend(tokens)
+    for intent in intents.get("intents", []):
+        tag = intent["intent"]
+        classes.add(tag)
+        for pattern in intent.get("text", []):
+            tokens = preprocess_sentence(pattern)
+            documents.append((tokens, tag))
+            vocabulary.update(tokens)
 
-        # remove stop words
-        words = [w for w in words if not w in list_stopwords]
-        
-        # stem
-        words = [stemmer.stem(w) for w in words]
-        
-        # adding documents
-        documents.append((tokens, intent["intent"]))
+    words = sorted(vocabulary)
+    class_labels = sorted(classes)
+    if not documents or not words or not class_labels:
+        raise ValueError("Intent.json must contain training patterns and intents.")
 
-        # adding classes to our class list
-        if intent["intent"] not in classes:
-            classes.append(intent["intent"])
+    training = []
+    for tokens, tag in documents:
+        token_set = set(tokens)
+        bag = [1 if word in token_set else 0 for word in words]
+        output = [1 if label == tag else 0 for label in class_labels]
+        training.append((bag, output))
 
-words = sorted(list(set(words)))
-classes = sorted(list(set(classes)))
+    random.shuffle(training)
+    train_x = np.asarray([row[0] for row in training], dtype=np.float32)
+    train_y = np.asarray([row[1] for row in training], dtype=np.float32)
 
-# print(len(documents), "documents")
-# print(len(classes), "classes", classes)
-# print(len(words), "unique lemmatized words", words)
+    model = Sequential(
+        [
+            Dense(128, input_shape=(len(words),), activation="relu"),
+            Dropout(0.5),
+            Dense(64, activation="relu"),
+            Dropout(0.5),
+            Dense(len(class_labels), activation="softmax"),
+        ]
+    )
+    model.compile(
+        optimizer="adam",
+        loss="categorical_crossentropy",
+        metrics=["accuracy"],
+    )
+    model.fit(train_x, train_y, epochs=200, batch_size=8, verbose=1)
 
-# save as pickle
-pickle.dump(words, open("words.pkl", "wb"))
-pickle.dump(classes, open("classes.pkl", "wb"))
+    model.save(BASE_DIR / "chatbot_model.h5")
+    with (BASE_DIR / "words.pkl").open("wb") as file:
+        pickle.dump(words, file)
+    with (BASE_DIR / "classes.pkl").open("wb") as file:
+        pickle.dump(class_labels, file)
 
-# init training data
-training = []
-output_empty = [0] * len(classes)
+    print("Model and preprocessing artifacts saved successfully.")
 
-for doc in documents:
-    # init bag of words
-    bag = []
 
-    # list of tokenized words for the pattern
-    pattern_words = doc[0]
-    
-    # stem each word - create base word, in attempt to represent related words
-    pattern_words = [stemmer.stem(word.lower()) for word in pattern_words]
-    
-    # create bag of words array with 1, if word match found in current pattern
-    for w in words:
-        bag.append(1) if w in pattern_words else bag.append(0)
-
-    # output is a '0' for each tag and '1' for current tag (for each pattern)
-    output_row = list(output_empty)
-    output_row[classes.index(doc[1])] = 1
-
-    training.append([bag, output_row])
-
-# shuffle features and turn into np.array
-random.shuffle(training)
-training = np.array(training, dtype="object")
-
-# create train and test lists. X - patterns, Y - intents
-train_x = list(training[:, 0])
-train_y = list(training[:, 1])
-print("Training data created")
-
-# model training
-model = Sequential()
-model.add(Dense(128, input_shape=(len(train_x[0]),), activation="relu"))
-model.add(Dropout(0.5))
-model.add(Dense(64, activation="relu"))
-model.add(Dropout(0.5))
-model.add(Dense(len(train_y[0]), activation="softmax"))
-model.summary()
-
-# compile model
-
-#sgd = SGD(lr=0.01, decay=1e-6, momentum=0.9, nesterov=True)
-model.compile(loss="categorical_crossentropy", metrics=["accuracy"])
-
-# fit and save the model
-history = model.fit(np.array(train_x), np.array(train_y), epochs=500, batch_size=32, verbose=1)
-model.save("chatbot_model.h5", history)
-print("model created")
+if __name__ == "__main__":
+    main()
