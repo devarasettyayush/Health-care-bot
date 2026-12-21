@@ -88,6 +88,16 @@ Use Python 3.10 or 3.11 for compatibility with the pinned TensorFlow version.
 
 6. Open http://127.0.0.1:8000/ in your browser.
 
+## Run the automated tests
+
+After installing the dependencies and setting up the NLTK data, run the Django test suite:
+
+```bash
+python manage.py test
+```
+
+The chat endpoint tests cover empty and oversized messages, successful message handling, and rejection of GET requests. These tests have been added to the repository but have not yet been executed in a clean environment.
+
 ## Retraining the model
 
 The repository includes a trained model and its vocabulary/label files. To train again from the examples in `Intent.json`, run:
